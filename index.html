@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Shell Road Runner</title>
+  <style>
+    :root {
+      --shell-yellow: #FBCE07;
+      --shell-red: #DD1D21;
+      --bg-dark: #10141C;
+      --bg-card: #1A202C;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #1E2636 0%, var(--bg-dark) 75%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #FFFFFF;
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #shell-stage {
+      position: relative;
+      width: min(100vw, calc(96dvh * 9 / 16));
+      height: min(96dvh, calc(100vw * 16 / 9));
+      max-width: 100vw;
+      max-height: 100dvh;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(251, 206, 7, 0.28);
+      background: #1B2230;
+    }
+    body.is-mobile #shell-stage {
+      width: 100vw;
+      height: 100dvh;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    #unity-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      touch-action: none;
+    }
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 28px;
+      background: linear-gradient(180deg, #1B2436 0%, #10141C 100%);
+      z-index: 10;
+      transition: opacity 0.25s ease;
+    }
+    .brand-pill {
+      background: var(--shell-yellow);
+      color: #16181E;
+      border: 4px solid var(--shell-red);
+      border-radius: 16px;
+      padding: 12px 26px;
+      text-align: center;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+    }
+    .brand-title {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      line-height: 1.05;
+    }
+    .brand-sub {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 2.5px;
+      color: var(--shell-red);
+      margin-top: 2px;
+    }
+    .progress-track {
+      width: min(260px, 76%);
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    #progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--shell-red) 0%, var(--shell-yellow) 100%);
+      border-radius: 999px;
+      transition: width 0.12s ease;
+    }
+    #loading-label {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: rgba(255, 255, 255, 0.78);
+    }
+    #fullscreen-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      background: rgba(26, 32, 44, 0.88);
+      color: var(--shell-yellow);
+      border: 1px solid rgba(251, 206, 7, 0.45);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 20;
+    }
+    body.is-mobile #fullscreen-btn {
+      display: none;
+    }
+    #unity-warning {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: none;
+      max-width: 90vw;
+      font-size: 13px;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <div id="shell-stage">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="loading-overlay">
+      <div class="brand-pill">
+        <div class="brand-title">SHELL</div>
+        <div class="brand-sub">ROAD RUNNER</div>
+      </div>
+      <div class="progress-track">
+        <div id="progress-fill"></div>
+      </div>
+      <div id="loading-label">LOADING...</div>
+    </div>
+  </div>
+  <button id="fullscreen-btn" type="button">FULLSCREEN</button>
+  <div id="unity-warning"></div>
+
+  <script>
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
+    if (isMobile) document.body.classList.add("is-mobile");
+
+    const stage = document.querySelector("#shell-stage");
+    const canvas = document.querySelector("#unity-canvas");
+    const loadingOverlay = document.querySelector("#loading-overlay");
+    const progressFill = document.querySelector("#progress-fill");
+    const loadingLabel = document.querySelector("#loading-label");
+    const fullscreenBtn = document.querySelector("#fullscreen-btn");
+
+    function unityShowBanner(msg, type) {
+      const warningBanner = document.querySelector("#unity-warning");
+      function updateBannerVisibility() {
+        warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+      }
+      const div = document.createElement("div");
+      div.innerHTML = msg;
+      warningBanner.appendChild(div);
+      if (type === "error") div.style = "background: #DD1D21; color: #fff; padding: 10px 14px;";
+      else {
+        if (type === "warning") div.style = "background: #FBCE07; color: #111; padding: 10px 14px;";
+        setTimeout(() => {
+          if (div.parentNode) warningBanner.removeChild(div);
+          updateBannerVisibility();
+        }, 5000);
+      }
+      updateBannerVisibility();
+    }
+
+    const buildUrl = "Build";
+    const loaderUrl = buildUrl + "/Shell Game Mobile Release.loader.js";
+    const config = {
+      arguments: [],
+      dataUrl: buildUrl + "/Shell Game Mobile Release.data.unityweb",
+      frameworkUrl: buildUrl + "/Shell Game Mobile Release.framework.js.unityweb",
+      codeUrl: buildUrl + "/Shell Game Mobile Release.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      fullscreenElementID: "shell-stage",
+      companyName: "Shell",
+      productName: "Shell Road Runner",
+      productVersion: "0.1.0",
+      showBanner: unityShowBanner,
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+    };
+
+    const script = document.createElement("script");
+    script.src = loaderUrl;
+    script.onload = () => {
+      createUnityInstance(canvas, config, (progress) => {
+        const pct = Math.round(progress * 100);
+        progressFill.style.width = pct + "%";
+        loadingLabel.textContent = "LOADING " + pct + "%";
+      }).then((unityInstance) => {
+        loadingOverlay.style.opacity = "0";
+        setTimeout(() => { loadingOverlay.style.display = "none"; }, 260);
+        canvas.focus();
+        fullscreenBtn.onclick = () => unityInstance.SetFullscreen(1);
+      }).catch((message) => {
+        loadingLabel.textContent = "FAILED TO LOAD";
+        unityShowBanner(message, "error");
+      });
+    };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
